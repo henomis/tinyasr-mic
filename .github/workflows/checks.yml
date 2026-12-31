@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run for the push before it.
+# Every push to main is checked.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      # One failing system must not hide the others' results.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      TINYASR_MIC_HOME: ${{ github.workspace }}/models
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/tinyasr
+
+      - name: Install the ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - name: Find the version of Rust
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc --version | cut -d ' ' -f 2)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+
+      # One copy for all systems. The catalogue in models.rs names the files.
+      - uses: actions/cache@v6
+        with:
+          path: models
+          key: models-${{ hashFiles('src/models.rs') }}
+          enableCrossOsArchive: true
+
+      # Here and not in a job of its own: what clippy builds serves the tests.
+      - name: Lint
+        if: runner.os == 'Linux'
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --release --all-targets -- -D warnings
+          shellcheck install.sh tests/install.sh
+
+      - name: Get the models
+        run: cargo run --locked --release -- setup en it
+
+      # Runners have no microphone: the clips stand in for it.
+      - name: Test
+        run: cargo test --locked --release -- --include-ignored
+
+      - name: Test install.sh
+        if: runner.os != 'Windows'
+        run: sh tests/install.sh
+
+      # In the PowerShell that comes with Windows, the oldest one in use.
+      - name: Test install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tests/install.ps1

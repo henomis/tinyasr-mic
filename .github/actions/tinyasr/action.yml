@@ -1,0 +1,30 @@
+name: Get tinyasr
+description: >-
+  Gives cargo the source of tinyasr at the commit in Cargo.toml without the
+  2 GB of models in its history, which cargo itself would fetch.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        url=https://github.com/dkaraush/tinyasr
+        rev=$(sed -n 's/^tinyasr = .*rev = "\([0-9a-f]\{40\}\)".*/\1/p' Cargo.toml)
+        [ -n "$rev" ] || { echo "::error::no commit of tinyasr in Cargo.toml"; exit 1; }
+        dir=$RUNNER_TEMP/crates/tinyasr
+        git init -q "$dir"
+        cd "$dir"
+        git remote add origin "$url"
+        git sparse-checkout set src include
+        git fetch -q --depth 1 --filter=blob:none origin "$rev"
+        git checkout -q FETCH_HEAD
+        # Git has checked the files against the commit: no sums of cargo's own.
+        echo '{"files":{}}' > .cargo-checksum.json
+        cat >> "${CARGO_HOME:-$HOME/.cargo}/config.toml" <<EOF
+        [source.tinyasr]
+        git = "$url"
+        rev = "$rev"
+        replace-with = "crates"
+        [source.crates]
+        directory = '${dir%/*}'
+        EOF

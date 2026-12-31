@@ -1,0 +1,107 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (${{ matrix.name }})
+    strategy:
+      matrix:
+        # The names are those "uname" gives. install.sh and install.ps1
+        # download the archives by them.
+        include:
+          # The oldest Ubuntu there is, so that older systems can run it.
+          - { name: Linux_x86_64, os: ubuntu-22.04 }
+          - { name: Linux_arm64, os: ubuntu-22.04-arm }
+          - { name: Darwin_x86_64, os: macos-26-intel }
+          - { name: Darwin_arm64, os: macos-latest }
+          - { name: Windows_x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # A pre-release such as v0.1.0-rc.1 is made from version 0.1.0.
+      - name: Check the tag against Cargo.toml
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+          tag=${GITHUB_REF_NAME%%-*}
+          [ "$tag" = "v$version" ] || { echo "::error::the tag is for $tag, Cargo.toml has $version"; exit 1; }
+
+      - uses: ./.github/actions/tinyasr
+
+      - name: Install the ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      - name: Build
+        run: cargo build --locked --release
+
+      - name: Run
+        run: target/release/tinyasr-mic --version
+
+      - name: Pack
+        env:
+          NAME: tinyasr-mic_${{ matrix.name }}
+        run: |
+          mkdir dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a "dist/$NAME.zip" ./target/release/tinyasr-mic.exe LICENSE README.md
+          else
+            tar -czf "dist/$NAME.tar.gz" LICENSE README.md -C target/release tinyasr-mic
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the build attestations of the release files.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Sum
+        working-directory: dist
+        run: |
+          sums=$(sha256sum -- *)
+          echo "$sums" | tee "tinyasr-mic_${GITHUB_REF_NAME#v}_checksums.txt"
+
+      # Lets anyone check that a download was built here, from this tag:
+      # gh attestation verify <file> --repo henomis/tinyasr-mic
+      # GitHub does not offer it for the private repo of a personal account.
+      - uses: actions/attest@v4
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+          *-*) prerelease=true ;;
+          *) prerelease=false ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --prerelease="$prerelease"
