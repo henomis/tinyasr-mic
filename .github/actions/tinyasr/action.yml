@@ -20,7 +20,9 @@ runs:
         git checkout -q FETCH_HEAD
         # Git has checked the files against the commit: no sums of cargo's own.
         echo '{"files":{}}' > .cargo-checksum.json
-        cat >> "${CARGO_HOME:-$HOME/.cargo}/config.toml" <<EOF
+        cargo=${CARGO_HOME:-$HOME/.cargo}
+        mkdir -p "$cargo"
+        cat >> "$cargo/config.toml" <<EOF
         [source.tinyasr]
         git = "$url"
         rev = "$rev"
