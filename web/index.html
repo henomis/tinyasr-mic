@@ -12,25 +12,25 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://simonevellei.com/tinyasr-mic/">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#0b6b64">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b6b64'/%3E%3Cpath d='M6 14v4M11 10v12M16 6v20M21 10v12M26 14v4' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f7c71e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f7c71e'/%3E%3Cpath d='M6 14v4M11 10v12M16 6v20M21 10v12M26 14v4' stroke='%23261f08' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Schibsted+Grotesk:wght@400..700&display=swap" rel="stylesheet">
 <style>
 /* The look of cicoria's website, in another colour. */
 :root {
-  --field: #0b6b64; --link: #0a5f59; --ink: #12302e; --soft: #4a6462; --page: #fff; --shade: #f0f6f5; --line: #d3e1df;
-  --on-field: #fff; --on-field-soft: #e2f3f1;
-  --night: #14201f; --term: #d5e5e3; --t-dim: #82a09d; --t-accent: #7fd8cd;
+  --field: #f7c71e; --link: #775600; --ink: #261f08; --soft: #615840; --page: #fff; --shade: #faf6e8; --line: #e6dfc8;
+  --on-field: #261f08; --on-field-soft: #3d330f;
+  --night: #211d12; --term: #ece6d4; --t-dim: #a59c80; --t-accent: #f7c71e;
   --display: "Martian Mono", ui-monospace, Menlo, Consolas, monospace;
   --body: "Schibsted Grotesk", system-ui, sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --field: #0a514c; --link: #7fd8cd; --ink: #e2f0ee; --soft: #a3bbb8; --page: #0f1a19; --shade: #152423; --line: #294340;
-    --night: #0a1211; color-scheme: dark;
+    --field: #e3b416; --link: #f7cf45; --ink: #f3eedf; --soft: #bfb69c; --page: #1a170e; --shade: #242013; --line: #453d25;
+    --night: #0f0d07; color-scheme: dark;
   }
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -73,9 +73,18 @@ p code { background: var(--shade); border-radius: 4px; padding: 0.1em 0.32em; }
 .os { font-weight: 600; margin: 0 0 0.3rem; }
 .install { display: flex; margin-bottom: 1rem; border-radius: 8px; background: var(--night); color: var(--term); font: 0.8125rem var(--display); font-stretch: 87.5%; }
 .install code { flex: 1; min-width: 0; font-size: inherit; padding: 0.9rem 1.1rem; overflow-x: auto; white-space: nowrap; }
-.install button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 0 8px 8px 0; min-width: 6.5em; background: var(--t-accent); color: #14201f; }
+.install button { font: inherit; font-weight: 600; cursor: pointer; border: 0; border-radius: 0 8px 8px 0; min-width: 6.5em; background: var(--t-accent); color: #211d12; }
 .install button:hover { background: var(--term); }
-.install button:focus-visible { outline: 2px solid #14201f; outline-offset: -5px; }
+.install button:focus-visible { outline: 2px solid #211d12; outline-offset: -5px; }
+.flags { display: grid; grid-template-columns: max-content minmax(0, 1fr); margin: 0 0 2rem; }
+.flags dt, .flags dd { margin: 0; padding: 0.7rem 0; border-top: 1px solid var(--line); }
+.flags dt { font: 600 0.875rem/1.8rem var(--display); font-stretch: 87.5%; padding-right: 2.5rem; }
+.flags dd { color: var(--soft); }
+@media (max-width: 46rem) {
+  .flags { grid-template-columns: minmax(0, 1fr); }
+  .flags dt { padding-bottom: 0; }
+  .flags dd { border-top: 0; padding-top: 0; }
+}
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3rem); }
 .facts > div { padding-top: 1rem; border-top: 2px solid var(--ink); }
 .facts p { color: var(--soft); margin: 0; }
@@ -126,7 +135,24 @@ p code { background: var(--shade); border-radius: 4px; padding: 0.1em 0.32em; }
     </div>
   </section>
 
-  <section class="band shade" aria-labelledby="know">
+  <section class="band shade" aria-labelledby="commands">
+    <div class="wrap">
+      <h2 id="commands">Commands and flags</h2>
+      <dl class="flags">
+        <dt>tinyasr-mic setup LANG...</dt><dd>Downloads the models of these languages. Run it once, and again to add a language.</dd>
+        <dt>tinyasr-mic devices</dt><dd>Lists the microphones and marks the default one.</dd>
+        <dt>tinyasr-mic [LANG...]</dt><dd>Listens, then prints the text. With several languages, it detects which one you speak. With none, it detects among all the languages of the models you have.</dd>
+        <dt>--device NAME</dt><dd>Listens to this microphone, with a name from <code>tinyasr-mic devices</code>.</dd>
+        <dt>--max-seconds N</dt><dd>Stops listening after N seconds, 600 unless you say otherwise.</dd>
+        <dt>--help</dt><dd>Prints the help, with every language code.</dd>
+        <dt>--version</dt><dd>Prints the version.</dd>
+      </dl>
+      <p>For example, to dictate in Italian for 30 seconds at most:</p>
+      <pre class="term">tinyasr-mic --max-seconds 30 it</pre>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="know">
     <div class="wrap">
       <h2 id="know">What to know</h2>
       <div class="facts">
