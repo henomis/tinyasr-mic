@@ -20,13 +20,23 @@ irm https://raw.githubusercontent.com/henomis/tinyasr-mic/main/install.ps1 | iex
 
 The script downloads the latest [release](https://github.com/henomis/tinyasr-mic/releases), checks it against the checksums of the release and puts `tinyasr-mic` in `~/.local/bin`, or in `%LOCALAPPDATA%\Programs\tinyasr-mic` on Windows. If that directory is not on your PATH, it tells you how to add it.
 
-There is no full release yet, so name the pre-release. On Linux and macOS, end the command with `| TINYASR_MIC_VERSION=v0.1.0-rc.1 sh`. In PowerShell, first run `$env:TINYASR_MIC_VERSION = 'v0.1.0-rc.1'`. In the same way, `TINYASR_MIC_INSTALL_DIR` picks another directory.
+To install another release, name it. On Linux and macOS, end the command with `| TINYASR_MIC_VERSION=v0.1.0 sh`. In PowerShell, first run `$env:TINYASR_MIC_VERSION = 'v0.1.0'`. In the same way, `TINYASR_MIC_INSTALL_DIR` picks another directory.
 
 Then get the models of the languages you speak. Only this command uses the network:
 
 ```sh
 tinyasr-mic setup en it
 ```
+
+It downloads them from the [models of tinyasr](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/models), on GitHub, and puts them in this directory:
+
+| System | Models |
+| --- | --- |
+| Linux | `~/.local/share/tinyasr-mic`, or `tinyasr-mic` in `$XDG_DATA_HOME` |
+| macOS | `~/Library/Application Support/tinyasr-mic` |
+| Windows | `%LOCALAPPDATA%\tinyasr-mic` |
+
+`TINYASR_MIC_HOME` picks another directory, for `setup` and for every dictation.
 
 ## Use
 
@@ -90,13 +100,7 @@ If you try it with your voice, tell us [how it went](https://github.com/henomis/
 
 ## Remove it
 
-Delete the command, and the directory of the models:
-
-| System | Models |
-| --- | --- |
-| Linux | `~/.local/share/tinyasr-mic`, or `tinyasr-mic` in `$XDG_DATA_HOME` |
-| macOS | `~/Library/Application Support/tinyasr-mic` |
-| Windows | `%LOCALAPPDATA%\tinyasr-mic` |
+Delete the command, and the [directory of the models](#install).
 
 ## Build from source
 

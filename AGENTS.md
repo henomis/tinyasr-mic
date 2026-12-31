@@ -47,4 +47,4 @@ There is no config file.
 
 ## User-facing text
 
-Plain, short English sentences that say what the user sees and does. When a flag or a behaviour changes, change `--help` and the README together.
+Plain, short English sentences that say what the user sees and does. When a flag or a behaviour changes, change `--help`, the README and the website (`web/index.html`) together.
