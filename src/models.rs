@@ -29,7 +29,7 @@ const fn model(name: &'static str, sha256: &'static str, langs: &'static [&'stat
     }
 }
 
-static VOICE_DETECTION: Asset = Asset {
+pub static VOICE_DETECTION: Asset = Asset {
     name: "silero_vad.onnx",
     sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 };

@@ -1,7 +1,13 @@
+mod dictation;
+mod microphone;
 mod models;
 
+#[cfg(unix)]
+use std::fs::File;
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
+#[cfg(unix)]
+use std::sync::OnceLock;
 
 const HELP: &str = "\
 Listens to the microphone until you press ctrl+c, then prints what you said.
@@ -110,7 +116,16 @@ fn run() -> Result<(), String> {
                 .write_all(concat!("tinyasr-mic ", env!("CARGO_PKG_VERSION"), "\n").as_bytes());
             Ok(())
         }
-        Command::Devices => Err("listing the microphones is not available yet".into()),
+        Command::Devices => {
+            quiet_stderr()?;
+            let mut names = String::new();
+            for (name, default) in microphone::list()? {
+                names += &name;
+                names += if default { " (default)\n" } else { "\n" };
+            }
+            let _ = io::stdout().write_all(names.as_bytes());
+            Ok(())
+        }
         Command::Setup(langs) => {
             let files = models::for_setup(&langs)?;
             let dir = models::dir()?;
@@ -132,18 +147,57 @@ fn run() -> Result<(), String> {
             }
             Ok(())
         }
-        Command::Dictation { langs, .. } => {
-            models::for_dictation(&langs, &models::dir()?)?;
-            Err("listening to the microphone is not available yet".into())
-        }
+        Command::Dictation {
+            device,
+            max_seconds,
+            langs,
+        } => dictation::run(device.as_deref(), max_seconds, &langs),
     }
 }
 
+/// The real stderr, once `quiet_stderr` has taken its place.
+#[cfg(unix)]
+static STDERR: OnceLock<File> = OnceLock::new();
+
+/// The audio libraries write to file descriptor 2: from here on only `complain` reaches the caller.
+#[cfg(unix)]
+fn quiet_stderr() -> Result<(), String> {
+    use std::os::fd::AsFd;
+    let quiet = || -> io::Result<()> {
+        let real = io::stderr().as_fd().try_clone_to_owned()?;
+        let null = File::options().write(true).open("/dev/null")?;
+        let _ = STDERR.set(real.into());
+        Ok(rustix::stdio::dup2_stderr(null)?)
+    };
+    quiet().map_err(|e| format!("cannot silence the audio libraries: {e}"))
+}
+
+#[cfg(not(unix))]
+fn quiet_stderr() -> Result<(), String> {
+    Ok(())
+}
+
+fn complain(message: &str) {
+    let line = format!("{message}\n");
+    #[cfg(unix)]
+    if let Some(mut stderr) = STDERR.get() {
+        let _ = stderr.write_all(line.as_bytes());
+        return;
+    }
+    let _ = io::stderr().write_all(line.as_bytes());
+}
+
 fn main() -> ExitCode {
+    // Also ends the dictation if it is a thread of the microphone that fails.
+    std::panic::set_hook(Box::new(|info| {
+        let info = info.to_string().replace('\n', " ");
+        complain(&format!("a bug in tinyasr-mic, please report it: {info}"));
+        std::process::exit(1);
+    }));
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            complain(&e);
             ExitCode::FAILURE
         }
     }
