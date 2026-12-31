@@ -34,7 +34,7 @@ pub static VOICE_DETECTION: Asset = Asset {
     sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
 };
 
-static DETECTOR: Asset = Asset {
+pub static DETECTOR: Asset = Asset {
     name: "tinylid.bin",
     sha256: "3c5a84e8ef21c8245f07a9fe1f3ea2c0bf1366b2a2db7ecc26668d491ecf8e79",
 };

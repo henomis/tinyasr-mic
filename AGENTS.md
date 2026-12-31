@@ -29,7 +29,7 @@ There is no config file.
 ## Languages
 
 - tinyasr recognizes in exactly one language and never guesses it. With several candidates the detector chooses, from the first seconds of speech, or from all of it if the dictation is shorter. Then the dictation is transcribed from its beginning.
-- When the detector is not sure, English is used if it is a candidate, else its best guess. It is never an error.
+- The detector's best guess is used, unless English is a candidate and the guess is less than twice as likely as English, or no speech was found: then English is used. Without English and without speech, the first candidate is used. It is never an error.
 - Several models know English. `en-ru-uk` is the one to get and to prefer; another installed model that knows it is good enough.
 
 ## Code

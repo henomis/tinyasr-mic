@@ -76,12 +76,15 @@ fn errors() {
         damaged.ends_with("then run tinyasr-mic setup it\n"),
         "{damaged}"
     );
+    let damaged = run(&["en", "it"], Some(&clip("it.pcm")));
+    assert!(damaged.starts_with("cannot load the detector"), "{damaged}");
     fs::remove_dir_all(dir).unwrap();
 }
 
 /// Runs a dictation of a clip that the time limit ends.
-fn dictate(clip: &Path, lang: &str) -> Output {
-    command(&["--max-seconds", "1", lang])
+fn dictate(clip: &Path, langs: &[&str]) -> Output {
+    command(&["--max-seconds", "1"])
+        .args(langs)
         .env("TINYASR_MIC_CLIP", clip)
         .output()
         .unwrap()
@@ -102,18 +105,37 @@ fn assert_heard(output: &Output, words: &[&str]) {
 }
 
 const ENGLISH: &[&str] = &["fellow americans", "ask not", "do for you", "your country"];
+const ITALIAN: &[&str] = &["non appena", "corrente", "nuoto", "difficile del normale"];
 
 #[test]
 #[ignore = "needs models"]
 fn english_until_the_time_limit() {
-    assert_heard(&dictate(&clip("en.pcm"), "en"), ENGLISH);
+    assert_heard(&dictate(&clip("en.pcm"), &["en"]), ENGLISH);
 }
 
 #[test]
 #[ignore = "needs models"]
 fn italian_until_the_time_limit() {
-    let words = ["non appena", "corrente", "nuoto", "difficile del normale"];
-    assert_heard(&dictate(&clip("it.pcm"), "it"), &words);
+    assert_heard(&dictate(&clip("it.pcm"), &["it"]), ITALIAN);
+}
+
+#[test]
+#[ignore = "needs models"]
+fn detects_the_language() {
+    for langs in [&["en", "it"][..], &["it", "en"], &[]] {
+        assert_heard(&dictate(&clip("en.pcm"), langs), ENGLISH);
+        assert_heard(&dictate(&clip("it.pcm"), langs), ITALIAN);
+    }
+}
+
+#[test]
+#[ignore = "needs models"]
+fn detects_the_language_of_a_short_dictation() {
+    let dir = empty_dir("short");
+    let short = dir.join("short.pcm");
+    fs::write(&short, &fs::read(clip("it.pcm")).unwrap()[..3 * 32_000]).unwrap();
+    assert_heard(&dictate(&short, &["en", "it"]), &["non appena", "corrente"]);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -122,9 +144,11 @@ fn silence_gives_nothing() {
     let dir = empty_dir("silence");
     let silence = dir.join("silence.pcm");
     fs::write(&silence, vec![0; 5 * 32_000]).unwrap();
-    let output = dictate(&silence, "en");
-    assert_eq!(output.status.code(), Some(0));
-    assert_eq!((output.stdout, output.stderr), (vec![], vec![]));
+    for langs in [&["en"][..], &["en", "it"], &["it", "es"], &[]] {
+        let output = dictate(&silence, langs);
+        assert_eq!(output.status.code(), Some(0));
+        assert_eq!((output.stdout, output.stderr), (vec![], vec![]));
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -136,13 +160,14 @@ fn interrupt_to_the_group_right_after_the_start() {
     use std::os::unix::process::CommandExt;
     use std::time::Duration;
 
-    for signals in [
-        &[Signal::INT][..],
-        &[Signal::INT, Signal::INT],
-        &[Signal::TERM],
-        &[Signal::HUP],
+    for (langs, signals) in [
+        (&["en"][..], &[Signal::INT][..]),
+        (&["it", "en"], &[Signal::INT]),
+        (&["en"], &[Signal::INT, Signal::INT]),
+        (&["en"], &[Signal::TERM]),
+        (&["en"], &[Signal::HUP]),
     ] {
-        let child = command(&["en"])
+        let child = command(langs)
             .env("TINYASR_MIC_CLIP", clip("en.pcm"))
             .process_group(0)
             .spawn()

@@ -1,9 +1,12 @@
+use std::cell::OnceCell;
 use std::io::{self, Write};
+use std::path::Path;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use tinyasr::{DEFAULT_BEAM, Models, Transcription};
 
+use crate::detector::Detector;
 use crate::microphone::{self, Event, Message, Resampler};
 use crate::models;
 
@@ -27,34 +30,71 @@ pub fn run(device: Option<&str>, max_seconds: u32, langs: &[String]) -> Result<(
     crate::quiet_stderr()?;
 
     let dir = models::dir()?;
-    // shortcut: only the first candidate language, until the detector chooses
-    let (lang, model) = models::for_dictation(langs, &dir)?[0];
+    let candidates = models::for_dictation(langs, &dir)?;
 
     let (rate, stream) = microphone::open(device, sender)?;
     let opened = Instant::now();
     let end = opened + Duration::from_secs(max_seconds.into());
 
-    let (model, vad) = (model.file.path(&dir), models::VOICE_DETECTION.path(&dir));
-    let mut models = Models::load_file(&model, &vad).map_err(|e| {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let vad = models::VOICE_DETECTION.path(&dir);
+    let damaged = |what, file: &Path, lang, e| {
         format!(
-            "cannot load the model ({e}): delete {} and {}, then run tinyasr-mic setup {lang}",
-            model.display(),
+            "cannot load the {what} ({e}): delete {} and {}, then run tinyasr-mic setup {lang}",
+            file.display(),
             vad.display()
         )
-    })?;
-    models.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-    let mut transcription = Transcription::new(&models, lang, DEFAULT_BEAM)?;
+    };
+    let models = OnceCell::new();
+    let start = |choice: usize| {
+        let (lang, model) = candidates[choice];
+        let file = model.file.path(&dir);
+        let mut loaded = Models::load_file(&file, &vad)
+            .map_err(|e| damaged("model", &file, lang, e.to_string()))?;
+        loaded.set_threads(threads);
+        Transcription::new(models.get_or_init(|| loaded), lang, DEFAULT_BEAM)
+    };
+
+    let codes: Vec<_> = candidates.iter().map(|(lang, _)| *lang).collect();
+    let mut detector = None;
+    let mut transcription = None;
+    if codes.len() > 1 {
+        let file = models::DETECTOR.path(&dir);
+        detector = Some(
+            Detector::load(&file, &vad, threads)
+                .map_err(|e| damaged("detector", &file, codes[0], e))?,
+        );
+    } else {
+        transcription = Some(start(0)?);
+    }
     let mut resampler = Resampler::new(rate);
     let mut text = String::new();
+    // What no transcription has yet.
+    let mut audio = Vec::new();
+    let mut hear = |samples: &[f32], last: bool| -> Result<(), String> {
+        audio.extend_from_slice(samples);
+        if let Some(d) = &mut detector
+            && (last || d.enough(&audio))
+        {
+            transcription = Some(start(d.choose(&audio, &codes))?);
+            detector = None;
+        }
+        if let Some(transcription) = &mut transcription {
+            transcription.push(&audio);
+            audio.clear();
+            if last {
+                transcription.finish();
+            }
+            add_words(&mut text, transcription);
+        }
+        Ok(())
+    };
 
     let failure = listen(&messages, opened, end, |block| {
-        transcription.push(&resampler.push(block));
-        add_words(&mut text, &mut transcription);
-    });
+        hear(&resampler.push(block), false)
+    })?;
     drop(stream);
-    transcription.push(&resampler.finish());
-    transcription.finish();
-    add_words(&mut text, &mut transcription);
+    hear(&resampler.finish(), true)?;
 
     if !text.is_empty() {
         text.push('\n');
@@ -69,13 +109,14 @@ pub fn run(device: Option<&str>, max_seconds: u32, langs: &[String]) -> Result<(
     })
 }
 
-/// Hands over the audio until a stop, `end` or a failure of the microphone, which is returned.
+/// Hands over the audio until a stop, `end` or a failure of the microphone, which is returned. An
+/// error of `audio` ends it at once.
 fn listen(
     messages: &Receiver<Message>,
     opened: Instant,
     mut end: Instant,
-    mut audio: impl FnMut(&[f32]),
-) -> Option<String> {
+    mut audio: impl FnMut(&[f32]) -> Result<(), String>,
+) -> Result<Option<String>, String> {
     let mut failure: Option<(Instant, String)> = None;
     let mut last_audio = opened;
     loop {
@@ -92,7 +133,7 @@ fn listen(
                 Event::Audio(block) => {
                     failure = None;
                     last_audio = at;
-                    audio(&block);
+                    audio(&block)?;
                 }
                 Event::Stop => end = end.min(at),
                 Event::Failed(e) => {
@@ -101,9 +142,9 @@ fn listen(
             },
             _ => {
                 let stalled = end.saturating_duration_since(last_audio) > GRACE;
-                return failure
+                return Ok(failure
                     .map(|(_, e)| e)
-                    .or(stalled.then(|| "no sound comes from it".into()));
+                    .or(stalled.then(|| "no sound comes from it".into())));
             }
         }
     }
@@ -136,7 +177,9 @@ mod tests {
         let mut heard = Vec::new();
         let failure = listen(&messages, start, start + Duration::from_secs(10), |block| {
             heard.extend_from_slice(block);
-        });
+            Ok(())
+        })
+        .unwrap();
         (heard, failure)
     }
 

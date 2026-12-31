@@ -1,3 +1,4 @@
+mod detector;
 mod dictation;
 mod microphone;
 mod models;
